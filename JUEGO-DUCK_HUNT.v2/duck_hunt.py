@@ -17,8 +17,8 @@ controla a todas las demás aves desde las sombras. Solo destruyéndolo podrás
 liberar verdaderamente El Refugio.
 
 Controles:
-- Flechas/WASD: Mover mira
-- ESPACIO: Disparar
+- MOUSE: Mover mira
+- CLICK IZQUIERDO: Disparar
 - G: Activar Modo Berserker (cuando la barra está llena)
 - ENTER: Seleccionar/Continuar
 - ESC: Pausar
@@ -41,6 +41,9 @@ SCREEN_WIDTH = 900
 SCREEN_HEIGHT = 650
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("Duck Hunt: La Última Cacería")
+
+# Configurar cursor invisible
+pygame.mouse.set_visible(False)
 
 # Paleta de colores estilo NES clásico
 COLORS = {
@@ -229,7 +232,8 @@ class Duck:
             self.y = random.randint(80, 250)
             self.width = 50
             self.height = 40
-            base_speed = 8 + random.uniform(0, 4)
+            # MODIFICACIÓN: Velocidad ajustada para nivel secreto
+            base_speed = 5 + random.uniform(0, 3)
             self.speed = base_speed
             self.duck_type = 'golden'
             self.health = 1
@@ -239,7 +243,13 @@ class Duck:
             self.y = random.randint(100, 300)
             self.width = 55
             self.height = 45
-            base_speed = 3.0 + (self.level * 1.5) + random.uniform(0, 2)
+            
+            # MODIFICACIÓN: Velocidad ajustada para nivel 1
+            if self.level == 1:
+                base_speed = 1.5 + random.uniform(0, 1.0)  # Más lento en nivel 1
+            else:
+                base_speed = 2.0 + (self.level * 1.2) + random.uniform(0, 1.5)  # Aumenta desde nivel 2
+            
             self.speed = base_speed
             self.duck_type = random.choice(['green', 'blue', 'brown'])
             self.health = 1
@@ -809,52 +819,71 @@ class Dog:
 
 
 class Crosshair:
-    """Mira del jugador"""
+    """Mira del jugador - Ahora controlada por mouse"""
     def __init__(self):
         self.x = SCREEN_WIDTH // 2
         self.y = SCREEN_HEIGHT // 2
-        self.speed = 8
         self.size = 25
+        self.shooting = False
+        self.shoot_animation = 0
         
-    def update(self, keys, berserker_active=False):
-        """Actualiza la posición de la mira"""
-        speed = self.speed * (1.5 if berserker_active else 1)
+    def update(self):
+        """Actualiza la posición de la mira basándose en el mouse"""
+        self.x, self.y = pygame.mouse.get_pos()
         
-        if keys[pygame.K_LEFT] or keys[pygame.K_a]:
-            self.x -= speed
-        if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
-            self.x += speed
-        if keys[pygame.K_UP] or keys[pygame.K_w]:
-            self.y -= speed
-        if keys[pygame.K_DOWN] or keys[pygame.K_s]:
-            self.y += speed
-            
+        # Limitar la mira dentro de la pantalla
         self.x = max(20, min(SCREEN_WIDTH - 20, self.x))
         self.y = max(20, min(SCREEN_HEIGHT - 100, self.y))
         
+        # Animación de disparo
+        if self.shooting:
+            self.shoot_animation += 1
+            if self.shoot_animation >= 5:
+                self.shooting = False
+                self.shoot_animation = 0
+                
+    def shoot(self):
+        """Activa la animación de disparo"""
+        self.shooting = True
+        self.shoot_animation = 0
+        
     def draw(self, surface, berserker_active=False):
-        """Dibuja la mira"""
+        """Dibuja la mira con efecto de disparo"""
         x, y = int(self.x), int(self.y)
         color = COLORS['red'] if berserker_active else COLORS['red']
         size = self.size + 5 if berserker_active else self.size
         
-        # Círculo exterior
-        pygame.draw.circle(surface, color, (x, y), size, 3)
+        # Efecto de retroceso del disparo
+        recoil = 0
+        if self.shooting:
+            recoil = 8
         
-        # Cruz central
+        # Círculo exterior
+        pygame.draw.circle(surface, color, (x, y + recoil), size, 3)
+        
+        # Cruz central con efecto de disparo
         line_len = size + 10
-        pygame.draw.line(surface, color, (x - line_len, y), (x - 8, y), 3)
-        pygame.draw.line(surface, color, (x + 8, y), (x + line_len, y), 3)
-        pygame.draw.line(surface, color, (x, y - line_len), (x, y - 8), 3)
-        pygame.draw.line(surface, color, (x, y + 8), (x, y + line_len), 3)
+        pygame.draw.line(surface, color, (x - line_len, y + recoil), (x - 8, y + recoil), 3)
+        pygame.draw.line(surface, color, (x + 8, y + recoil), (x + line_len, y + recoil), 3)
+        pygame.draw.line(surface, color, (x, y + recoil - line_len), (x, y + recoil - 8), 3)
+        pygame.draw.line(surface, color, (x, y + recoil + 8), (x, y + recoil + line_len), 3)
         
         # Punto central
-        pygame.draw.circle(surface, color, (x, y), 4)
+        pygame.draw.circle(surface, color, (x, y + recoil), 4)
         
         # Efecto berserker
         if berserker_active:
             pulse = math.sin(pygame.time.get_ticks() / 50) * 5
-            pygame.draw.circle(surface, COLORS['orange'], (x, y), int(size + pulse), 2)
+            pygame.draw.circle(surface, COLORS['orange'], (x, y + recoil), int(size + pulse), 2)
+            
+        # Efecto de destello cuando dispara
+        if self.shooting:
+            flash_size = self.shoot_animation * 4
+            flash_surface = pygame.Surface((flash_size * 2, flash_size * 2), pygame.SRCALPHA)
+            flash_alpha = 150 - self.shoot_animation * 30
+            pygame.draw.circle(flash_surface, (255, 255, 200, flash_alpha), 
+                             (flash_size, flash_size), flash_size)
+            surface.blit(flash_surface, (x - flash_size, y - flash_size + recoil))
         
     def check_collision(self, duck, berserker_active=False):
         """Verifica colisión con un pato"""
@@ -1083,11 +1112,11 @@ class HUD:
                 (heart_x, 35), (heart_x + 10, 22), (heart_x + 10, 15)
             ])
             
-        # Munición (balas)
-        for i in range(self.ammo):
-            bullet_x = SCREEN_WIDTH - 140 - i * 20
-            pygame.draw.rect(surface, COLORS['orange'], (bullet_x, 18, 8, 20), border_radius=3)
-            pygame.draw.rect(surface, COLORS['yellow'], (bullet_x, 18, 8, 8), border_radius=2)
+        # MODIFICACIÓN: Eliminado el conteo de balas, ahora son infinitas
+        # Solo se muestra un indicador de munición infinita
+        ammo_font = get_font(20)
+        ammo_text = ammo_font.render("Munición: ∞", True, COLORS['green'])
+        surface.blit(ammo_text, (SCREEN_WIDTH - 150, 38))
 
 
 class MainMenu:
@@ -1305,8 +1334,8 @@ class ControlsScreen:
         surface.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 40))
         
         controls = [
-            ("Flechas / WASD", "Mover la mira"),
-            ("ESPACIO", "Disparar"),
+            ("MOUSE", "Mover la mira"),
+            ("CLICK IZQUIERDO", "Disparar"),
             ("G", "Activar Modo Berserker"),
             ("ENTER", "Confirmar / Continuar"),
             ("ESC", "Pausar el juego"),
@@ -1458,6 +1487,9 @@ class Game:
         self.secret_unlocked = False
         self.has_secret_badge = False
         
+        # Tiempo entre disparos (para evitar disparos demasiado rápidos)
+        self.shoot_cooldown = 0
+        
     def reset_game(self, is_secret=False):
         """Reinicia el juego"""
         self.is_secret_level = is_secret
@@ -1473,6 +1505,12 @@ class Game:
         self.total_ducks_spawned = 0
         self.particles = []
         self.level_complete_timer = 0
+        self.shoot_cooldown = 0
+        
+        # MODIFICACIÓN: En nivel secreto, activar berserker automáticamente
+        if is_secret:
+            self.dog.berserker_active = True
+            self.dog.berserker_timer = self.dog.berserker_duration
         
         self._setup_level(is_secret)
         
@@ -1492,7 +1530,8 @@ class Game:
         self.hud.level = self.level
         self.hud.ducks_needed = config['ducks_needed']
         self.hud.ducks_hit = 0
-        self.hud.ammo = 3
+        # MODIFICACIÓN: Balas infinitas
+        self.hud.ammo = float('inf')
         self.hud.is_secret = is_secret
         self.spawn_rate = config['spawn_rate']
         self.max_ducks_on_screen = config['max_ducks']
@@ -1516,10 +1555,13 @@ class Game:
             
     def shoot(self):
         """Dispara en la posición actual de la mira"""
-        if self.hud.ammo <= 0:
+        if self.shoot_cooldown > 0:
             return
             
-        self.hud.ammo -= 1
+        # MODIFICACIÓN: No se reduce la munición (balas infinitas)
+        self.crosshair.shoot()  # Activar animación de disparo
+        self.shoot_cooldown = 10  # Pequeño cooldown entre disparos
+        
         berserker = self.dog.berserker_active
         
         # Partículas de disparo
@@ -1593,9 +1635,14 @@ class Game:
             print(f"Error en código secreto: {e}")
             self.secret_input = []
         return False
+    
         
     def update(self):
         """Actualiza el estado del juego"""
+        # Actualizar cooldown de disparo
+        if self.shoot_cooldown > 0:
+            self.shoot_cooldown -= 1
+            
         if self.state == GameState.MENU:
             self.menu.update()
             
@@ -1607,8 +1654,8 @@ class Game:
                 self.level_intro.update()
                 return
                 
-            keys = pygame.key.get_pressed()
-            self.crosshair.update(keys, self.dog.berserker_active)
+            # Actualizar mira con mouse
+            self.crosshair.update()
             self.dog.update()
             
             # Actualizar patos
@@ -1635,35 +1682,18 @@ class Game:
                 self.spawn_timer = 0
                 self.spawn_duck()
                 
-            # Recargar munición automáticamente si no hay patos y quedó sin balas
-            if self.hud.ammo <= 0 and len(self.ducks) == 0 and (not self.boss or self.boss.is_hit):
-                self.hud.ammo = 3
-                
-            # Si no quedan patos que disparar y ya se spawnearon todos, dar más balas
-            if len(self.ducks) == 0 and self.total_ducks_spawned >= self.total_ducks_to_spawn:
+            # MODIFICACIÓN: No hay recarga de munición ya que es infinita
+            # Solo verificamos victoria cuando se cumplen condiciones
+            
+            # Verificar victoria
+            if self.hud.ducks_hit >= self.hud.ducks_needed:
                 if not self.boss or self.boss.is_hit:
-                    # Verificar victoria
-                    if self.hud.ducks_hit >= self.hud.ducks_needed:
-                        self._handle_level_complete()
-                    elif self.hud.lives > 0:
-                        # Permitir seguir si aún tiene vidas
-                        self.hud.ammo = 3
-                        
-            # Forzar escape de patos si no hay munición
-            if self.hud.ammo <= 0:
-                for duck in self.ducks:
-                    if not duck.is_hit:
-                        duck.max_time_alive = min(duck.max_time_alive, duck.time_alive + 60)
-                        
+                    self._handle_level_complete()
+                    
             # Actualizar partículas
             for particle in self.particles[:]:
                 if not particle.update():
                     self.particles.remove(particle)
-                    
-            # Verificar condiciones de victoria
-            if self.hud.ducks_hit >= self.hud.ducks_needed:
-                if not self.boss or self.boss.is_hit:
-                    self._handle_level_complete()
                     
     def _handle_level_complete(self):
         """Maneja la completación de nivel"""
@@ -1727,10 +1757,11 @@ class Game:
                         self.state = GameState.MENU
                         
             elif self.state in [GameState.PLAYING, GameState.SECRET_LEVEL]:
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_SPACE:
+                if event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1:  # Clic izquierdo
                         self.shoot()
-                    elif event.key == pygame.K_g:
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_g:
                         if self.dog.activate_berserker():
                             # Efectos de activación
                             for _ in range(30):
